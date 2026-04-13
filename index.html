@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>How MDN Killed Their React SPA</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Inter:wght@300;400;500;600&display=swap');
+
+  :root {
+    --bg: #0d0d0d;
+    --surface: #141414;
+    --border: #252525;
+    --text: #e8e8e0;
+    --muted: #555;
+    --accent: #7fffd4;
+    --accent2: #ff6b6b;
+    --accent3: #ffd93d;
+    --code-bg: #111;
+    --mono: 'Space Mono', monospace;
+    --sans: 'Inter', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    height: 100vh;
+    overflow: hidden;
+    cursor: none;
+  }
+
+  .cursor {
+    position: fixed; width: 8px; height: 8px;
+    background: var(--accent); border-radius: 50%;
+    pointer-events: none; z-index: 9999; mix-blend-mode: screen;
+  }
+
+  #slides { width: 100vw; height: 100vh; position: relative; }
+
+  .slide {
+    position: absolute; inset: 0;
+    display: none; padding: 60px 80px;
+    flex-direction: column; justify-content: center;
+    opacity: 0; transition: opacity 0.25s ease;
+  }
+  .slide.active { display: flex; opacity: 1; }
+
+  .slide-num {
+    position: fixed; bottom: 28px; right: 40px;
+    font-family: var(--mono); font-size: 12px;
+    color: var(--muted); letter-spacing: 0.1em;
+  }
+  .nav-hint {
+    position: fixed; bottom: 28px; left: 40px;
+    font-family: var(--mono); font-size: 12px;
+    color: var(--muted); letter-spacing: 0.08em;
+  }
+  .progress {
+    position: fixed; top: 0; left: 0; height: 2px;
+    background: var(--accent); transition: width 0.3s ease; z-index: 100;
+  }
+  .section-header { position: absolute; top: 44px; left: 80px; }
+  .section-tag {
+    font-family: var(--mono); font-size: 12px; color: var(--muted);
+    letter-spacing: 0.2em; text-transform: uppercase;
+    border: 1px solid var(--border); padding: 4px 10px; border-radius: 3px;
+  }
+
+  /* ── Typography ── */
+  .label {
+    font-family: var(--mono); font-size: 13px; color: var(--accent);
+    letter-spacing: 0.2em; text-transform: uppercase; margin-bottom: 20px;
+  }
+  h1 {
+    font-family: var(--mono); font-size: clamp(32px, 4.5vw, 62px);
+    font-weight: 700; line-height: 1.08; letter-spacing: -0.02em;
+  }
+  h2 {
+    font-family: var(--mono); font-size: clamp(20px, 2.6vw, 38px);
+    font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; margin-bottom: 28px;
+  }
+  h3 {
+    font-family: var(--mono); font-size: 14px;
+    color: var(--accent); margin-bottom: 10px; letter-spacing: 0.02em;
+  }
+  p { font-size: 18px; line-height: 1.75; color: #bbb; max-width: 760px; }
+  .big { font-size: clamp(18px, 1.8vw, 26px); line-height: 1.65; color: #ccc; max-width: 720px; font-weight: 300; }
+  strong { color: var(--text); font-weight: 600; }
+  em { color: var(--accent); font-style: normal; }
+
+  /* ── Code ── */
+  pre, code { font-family: var(--mono); }
+  pre {
+    font-size: 14px; background: var(--code-bg); border: 1px solid var(--border);
+    padding: 18px 22px; border-radius: 6px; overflow-x: auto;
+    line-height: 1.75; color: #c9d1d9;
+  }
+  code {
+    font-size: 15px; background: var(--code-bg); border: 1px solid var(--border);
+    padding: 2px 7px; border-radius: 3px; color: var(--accent);
+  }
+  .kw { color: #ff79c6; } .fn { color: #50fa7b; } .str { color: #f1fa8c; }
+  .cm { color: #4a5568; } .tag { color: var(--accent2); } .attr { color: var(--accent3); }
+  .val { color: var(--accent); }
+
+  /* ── Lists ── */
+  ul.bullets { list-style: none; display: flex; flex-direction: column; gap: 13px; max-width: 760px; }
+  ul.bullets li { font-size: 17px; line-height: 1.65; color: #bbb; padding-left: 22px; position: relative; }
+  ul.bullets li::before { content: '▸'; position: absolute; left: 0; color: var(--accent); font-family: var(--mono); font-size: 11px; top: 3px; }
+  ul.bullets li strong { color: #e0e0d8; }
+
+  /* ── Cards ── */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 20px 22px; }
+  .card h3 { margin-bottom: 8px; font-size: 15px; }
+  .card p { font-size: 15px; line-height: 1.65; color: #888; max-width: 100%; }
+
+  .tag-label {
+    display: inline-block; font-family: var(--mono); font-size: 12px;
+    padding: 3px 8px; border-radius: 3px; margin-bottom: 10px; letter-spacing: 0.1em;
+  }
+  .bad  { background: rgba(255,107,107,0.12); color: var(--accent2); border: 1px solid rgba(255,107,107,0.25); }
+  .good { background: rgba(127,255,212,0.08); color: var(--accent);  border: 1px solid rgba(127,255,212,0.2); }
+  .neutral { background: rgba(255,217,61,0.08); color: var(--accent3); border: 1px solid rgba(255,217,61,0.2); }
+
+  /* ── Layout helpers ── */
+  .two-col      { display: grid; grid-template-columns: 1fr 1fr; gap: 52px; align-items: start; }
+  .two-col-code { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; }
+  .spacer { height: 16px; }
+
+  /* ── Callouts ── */
+  .insight {
+    background: rgba(127,255,212,0.04); border: 1px solid rgba(127,255,212,0.18);
+    border-radius: 8px; padding: 15px 22px; margin-top: 22px; max-width: 760px;
+  }
+  .insight p { font-size: 16px; color: #bbb; max-width: 100%; }
+  .insight-label { font-family: var(--mono); font-size: 12px; color: var(--accent); letter-spacing: 0.15em; margin-bottom: 6px; }
+
+  .quote-box {
+    border-left: 3px solid var(--accent2); padding: 16px 24px;
+    background: rgba(255,107,107,0.04); border-radius: 0 6px 6px 0; margin: 20px 0; max-width: 780px;
+  }
+  .quote-box p { font-size: 15px; color: #bbb; font-style: italic; }
+  .quote-box .source { font-size: 14px; color: var(--muted); font-style: normal; margin-top: 10px; font-family: var(--mono); }
+
+  /* ── Metrics ── */
+  .metrics { display: flex; gap: 56px; margin-top: 28px; }
+  .metric-val { font-family: var(--mono); font-size: 52px; font-weight: 700; color: var(--accent); line-height: 1; }
+  .metric-val.bad { color: var(--accent2); }
+  .metric-label { font-size: 14px; color: var(--muted); margin-top: 6px; font-family: var(--mono); line-height: 1.5; }
+
+  /* ── Before / After ── */
+  .ba-row { display: grid; grid-template-columns: 1fr 40px 1fr; gap: 0; align-items: center; margin-bottom: 10px; }
+  .ba-arrow { font-family: var(--mono); font-size: 14px; text-align: center; color: var(--muted); }
+  .ba-before {
+    background: rgba(255,107,107,0.07); border: 1px solid rgba(255,107,107,0.18);
+    border-radius: 6px 0 0 6px; padding: 10px 14px; font-size: 15px; color: #999; text-align: right;
+  }
+  .ba-after {
+    background: rgba(127,255,212,0.05); border: 1px solid rgba(127,255,212,0.15);
+    border-radius: 0 6px 6px 0; padding: 10px 14px; font-size: 15px; color: #ccc;
+  }
+
+  /* ── Timeline ── */
+  .timeline { display: flex; flex-direction: column; }
+  .tl-item { display: flex; gap: 18px; padding-bottom: 16px; }
+  .tl-item:last-child { padding-bottom: 0; }
+  .tl-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); flex-shrink: 0; margin-top: 5px; position: relative; }
+  .tl-dot::after { content: ''; position: absolute; left: 3px; top: 13px; width: 2px; height: calc(100% + 10px); background: var(--border); }
+  .tl-item:last-child .tl-dot::after { display: none; }
+  .tl-content h4 { font-family: var(--mono); font-size: 15px; color: var(--text); margin-bottom: 3px; }
+  .tl-content p { font-size: 15px; color: #777; max-width: 100%; }
+
+  /* ── Agenda ── */
+  .agenda-list { list-style: none; display: flex; flex-direction: column; }
+  .agenda-item { display: flex; align-items: baseline; gap: 22px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+  .agenda-item:last-child { border-bottom: none; }
+  .agenda-num { font-family: var(--mono); font-size: 13px; color: var(--accent); width: 22px; flex-shrink: 0; }
+  .agenda-title { font-size: 17px; color: var(--text); flex: 1; }
+  .agenda-time { font-family: var(--mono); font-size: 13px; color: var(--muted); }
+
+  /* ── Cover ── */
+  #slide-cover { justify-content: flex-end; padding-bottom: 80px; }
+  #slide-cover .cover-bg {
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(ellipse 60% 50% at 75% 25%, rgba(127,255,212,0.055) 0%, transparent 65%),
+      radial-gradient(ellipse 40% 40% at 25% 75%, rgba(255,107,107,0.035) 0%, transparent 55%);
+  }
+  #slide-cover .grid-lines {
+    position: absolute; inset: 0;
+    background-image: linear-gradient(rgba(255,255,255,0.018) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.018) 1px, transparent 1px);
+    background-size: 64px 64px;
+  }
+  #slide-cover .content { position: relative; z-index: 1; }
+  #slide-cover h1 span { color: var(--accent); }
+  #slide-cover .sub { font-family: var(--mono); font-size: 14px; color: var(--muted); margin-top: 20px; letter-spacing: 0.04em; }
+
+  /* ── Final ── */
+  #slide-final { justify-content: center; align-items: center; text-align: center; }
+  #slide-final h2 { margin-bottom: 12px; }
+
+  /* ── Question cards ── */
+  .q-card {
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 18px 24px; margin-bottom: 14px; max-width: 680px;
+    transition: border-color 0.2s;
+  }
+  .q-card:hover { border-color: rgba(127,255,212,0.3); }
+  .q-label { font-family: var(--mono); font-size: 12px; color: var(--muted); letter-spacing: 0.15em; margin-bottom: 8px; }
+  .q-card p { font-size: 18px; color: #ddd; max-width: 100%; }
+</style>
+</head>
+<body>
+
+<div class="cursor" id="cursor"></div>
+<div class="progress" id="progress"></div>
+
+<div id="slides">
+
+  <!-- 01 Cover -->
+  <div class="slide active" id="slide-cover">
+    <div class="cover-bg"></div>
+    <div class="grid-lines"></div>
+    <div class="content">
+      <div class="label">FE Sharing · April 2026</div>
+      <h1>How MDN Killed<br>Their <span>React SPA</span></h1>
+      <p class="sub">Under the hood of MDN's new frontend — Leo McArdle, April 8 2026 &nbsp;·&nbsp; <a href="https://developer.mozilla.org/en-US/blog/mdn-front-end-deep-dive/" target="_blank" style="color:var(--accent);text-decoration:none;border-bottom:1px solid rgba(127,255,212,0.3)">read the post ↗</a></p>
+    </div>
+  </div>
+
+  <!-- 02 Agenda -->
+  <div class="slide">
+    <div class="section-header"><span class="section-tag">Agenda</span></div>
+    <h2>What we're covering</h2>
+    <ul class="agenda-list">
+      <li class="agenda-item">
+        <span class="agenda-num">01</span>
+        <span class="agenda-title">MDN's architecture</span>
+        <span class="agenda-time">3 min</span>
+      </li>
+      <li class="agenda-item">
+        <span class="agenda-num">02</span>
+        <span class="agenda-title">What went wrong with the old React SPA</span>
+        <span class="agenda-time">6 min</span>
+      </li>
+      <li class="agenda-item">
+        <span class="agenda-num">03</span>
+        <span class="agenda-title">Web Components — a quick primer</span>
+        <span class="agenda-time">3 min</span>
+      </li>
+      <li class="agenda-item">
+        <span class="agenda-num">04</span>
+        <span class="agenda-title">Solution: Lit + Web Components</span>
+        <span class="agenda-time">7 min</span>
+      </li>
+      <li class="agenda-item">
+        <span class="agenda-num">05</span>
+        <span class="agenda-title">Solution: Home-rolled Server Components</span>
+        <span class="agenda-time">5 min</span>
+      </li>
+      <li class="agenda-item">
+        <span class="agenda-num">06</span>
+        <span class="agenda-title">Shipping only what's needed</span>
+        <span class="agenda-time">4 min</span>
+      </li>
+      <li class="agenda-item">
+        <span class="agenda-num">07</span>
+        <span class="agenda-title">Takeaways</span>
+        <span class="agenda-time">2 min</span>
+      </li>
+    </ul>
+  </div>
+
+  <!-- 03 Architecture (merged) -->
+  <div class="slide">
+    <div class="section-header"><span class="section-tag">01 · Architecture</span></div>
+    <h2>How MDN works</h2>
+    <div class="two-col" style="gap:48px;align-items:center">
+      <!-- Inline pipeline diagram -->
+      <div style="display:flex;flex-direction:column;gap:0">
+
+        <div style="display:flex;align-items:center;gap:16px">
+          <div style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:16px 20px;flex:1">
+            <div style="font-family:var(--mono);font-size:12px;color:var(--accent);margin-bottom:6px;letter-spacing:0.1em">CONTENT</div>
+            <div style="font-size:15px;color:var(--text);font-weight:500">Markdown files</div>
+            <div style="font-size:13px;color:var(--muted);margin-top:4px">git repos · writers · community</div>
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:flex-start;padding-left:24px">
+          <div style="width:2px;height:28px;background:var(--border);margin-left:10px"></div>
+        </div>
+        <div style="padding-left:20px;margin-bottom:0">
+          <div style="font-family:var(--mono);font-size:12px;color:var(--muted);margin-bottom:6px">▼ Markdown → HTML + JSON metadata</div>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:16px">
+          <div style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:16px 20px;flex:1">
+            <div style="font-family:var(--mono);font-size:12px;color:var(--accent);margin-bottom:6px;letter-spacing:0.1em">BUILD TOOL</div>
+            <div style="font-size:15px;color:var(--text);font-weight:500">JSON + metadata per page</div>
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:flex-start;padding-left:24px">
+          <div style="width:2px;height:28px;background:var(--border);margin-left:10px"></div>
+        </div>
+        <div style="padding-left:20px;margin-bottom:0">
+          <div style="font-family:var(--mono);font-size:12px;color:var(--muted);margin-bottom:6px">▼ Assemble full pages: compat tables, nav, i18n…</div>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:16px">
+          <div style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:16px 20px;flex:1">
+            <div style="font-family:var(--mono);font-size:12px;color:var(--accent);margin-bottom:6px;letter-spacing:0.1em">FRONTEND SSR</div>
+            <div style="font-size:15px;color:var(--text);font-weight:500">HTML / CSS / JS</div>
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:flex-start;padding-left:24px">
+          <div style="width:2px;height:28px;background:var(--border);margin-left:10px"></div>
+        </div>
+        <div style="padding-left:20px;margin-bottom:0">
+          <div style="font-family:var(--mono);font-size:12px;color:var(--muted);margin-bottom:6px">▼ Cloud buckets → CDN globally</div>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:16px">
+          <div style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:16px 20px;flex:1">
+            <div style="font-family:var(--mono);font-size:12px;color:var(--accent);margin-bottom:6px;letter-spacing:0.1em">READERS</div>
+            <div style="font-size:15px;color:var(--text);font-weight:500">Static files via CDN</div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Right: key insight -->
+      <div>
+        <p>MDN is fundamentally a <strong>static documentation site</strong>. Most content is prose and code examples — interactivity only shows up in a handful of components like Copy buttons and interactive examples.</p>
+        <div class="insight" style="margin-top:28px">
+          <div class="insight-label">Key context</div>
+          <p>Wrapping all of this in a React SPA was a mismatch from the start. Every problem they ran into traces back to this one decision.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 04 Problems: Build + CSS -->
+  <div class="slide">
+    <div class="section-header"><span class="section-tag">02 · Problems</span></div>
+    <h2>What went wrong (1/2)<br><em style="font-size:0.6em">Build & CSS</em></h2>
+    <div class="grid-2">
+      <div class="card">
+        <div class="tag-label bad">BUILD</div>
+        <h3>The eject spiral</h3>
+        <p>Started as Create React App. Built-in defaults didn't fit, so they had to eject. This left them owning an extremely complex Webpack config and a pile of hacky build scripts. Every fix added more debt.</p>
+      </div>
+      <div class="card">
+        <div class="tag-label bad">CSS</div>
+        <h3>Sass + CSS variables: a mess</h3>
+        <p>They adopted Sass heavily, then started adding modern CSS variables on top. The result: a bizarre mix of both idioms spread across every file, with no clear convention.</p>
+      </div>
+      <div class="card">
+        <div class="tag-label bad">CSS</div>
+        <h3>No scoping, no splitting</h3>
+        <p>CSS was deeply entangled with no scoping — changing one component would break others. No build tooling to split CSS per-route, so the entire stylesheet shipped as one render-blocking blob.</p>
+      </div>
+      <div class="card">
+        <div class="tag-label bad">DX</div>
+        <h3>2-minute dev startup</h3>
+        <p>Default start command took ~2 minutes. Frequently needed a full restart for simple changes like adding an image. SSR only available via a separate, even slower command.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 05 Problems: React wrapper -->
+  <div class="slide">
+    <div class="section-header"><span class="section-tag">02 · Problems</span></div>
+    <h2>What went wrong (2/2)<br><em style="font-size:0.6em">The React wrapper problem + SPA overhead</em></h2>
+    <div class="two-col">
+      <div>
+        <p>The React app was just a <strong>shell around static content</strong>. To make React aware of the HTML generated by the build tool would've required expensive reparsing and an enormous amount of extra logic to ship to users.</p>
+        <div class="spacer"></div>
+        <p>Instead, they used <code>dangerouslySetInnerHTML</code> — the React boundary ended where the documentation began.</p>
+        <div class="spacer"></div>
+        <p>But some of that static content <strong>needed interactivity</strong> — things like a Copy button on code blocks. Those had to be built with raw DOM APIs, completely disconnected from React. In the worst cases, they maintained <strong>two separate implementations</strong> of the same component.</p>
+        <div class="spacer"></div>
+        <div class="quote-box">
+          <p>"users need to download and parse an additional 75K (gzipped) of libraries, and wait for a second request to fetch the data after the page loads, just to render static content that will not change for the lifetime of the page."</p>
+          <div class="source">— React Server Components docs, react.dev</div>
+        </div>
+        <div class="insight" style="margin-top:0">
+          <div class="insight-label">Why not just adopt RSC?</div>
+          <p>RSC fixes the 75K problem — but requires Next.js. Migrating means a full rewrite anyway. If they're rewriting, better to rethink the whole architecture.</p>
+        </div>
+      </div>
+      <pre><code><span class="cm">// The React "wrapper"
+// Everything past this point
+// is outside React's world</span>
+
+<span class="kw">function</span> <span class="fn">DocumentPage</span>({ html }) {
+  <span class="kw">return</span> (
+    &lt;<span class="tag">div</span>
+      <span class="attr">dangerouslySetInnerHTML</span>=
+        {{ __html: html }}
+    /&gt;
+  )
+}
+
+<span class="cm">// Interactivity inside content?
+// Back to raw DOM APIs...</span>
+
+document
+  .querySelectorAll(<span class="str">".code-block"</span>)
+  .forEach(block =&gt; {
+    <span class="kw">const</span> btn =
+      document.<span class="fn">createElement</span>(<span class="str">"button"</span>)
+    btn.textContent = <span class="str">"Copy"</span>
+    btn.<span class="fn">addEventListener</span>(
+      <span class="str">"click"</span>, () =&gt; { <span class="cm">/* ... */</span> }
+    )
+    block.<span class="fn">appendChild</span>(btn)
+  })</code></pre>
+    </div>
+  </div>
+
+  <!-- 06 Web Components Primer -->
+  <div class="slide">
+    <div class="section-header"><span class="section-tag">03 · Web Components</span></div>
+    <h2>Why Web Components?<br><em style="font-size:0.6em">Not "instead of React" — filling a gap React can't fill</em></h2>
+    <div class="two-col">
+      <div>
+        <p>The obvious question: <strong>why not just use Next.js RSC?</strong> RSC keeps code server-side, doesn't ship unnecessary JS to the client.</p>
+        <div class="spacer"></div>
+        <p>RSC doesn't solve the <em>wrapper problem</em>. MDN's document HTML is generated by a build tool — RSC can't reach inside that. The <code>dangerouslySetInnerHTML</code> boundary stays.</p>
+        <div class="spacer"></div>
+        <p><em>The server-only concept</em> is actually right — MDN ended up adopting it too, just without Next.js. More on that in the Server Components slide.</p>
+        <div class="spacer"></div>
+        <p>Stepping back: MDN isn't a complex app. It's a static site with <strong>islands of interactivity</strong> — a Copy button here, an interactive example there. You don't need a full app framework for that. Custom Elements are exactly the right tool.</p>
+        <div class="spacer"></div>
+        <div class="grid-2" style="gap:10px">
+          <div class="card">
+            <h3>Custom Elements</h3>
+            <p>Native HTML tags. <code>&lt;scrim-inline&gt;</code> drops directly into Markdown content — no framework boundary.</p>
+          </div>
+          <div class="card">
+            <h3>Shadow DOM</h3>
+            <p>Native CSS scoping. Styles don't leak in or out. No class naming conventions needed.</p>
+          </div>
+        </div>
+        <div class="insight" style="margin-top:14px">
+          <div class="insight-label">Browser support today</div>
+          <p>Both are <strong>Baseline Widely Available</strong>. The "bad support" story is years out of date. <strong>Lit</strong> (Google) makes them ergonomic — reactive state, JSX-like templates, no compile step.</p>
+        </div>
+      </div>
+      <div>
+        <div style="background:rgba(255,107,107,0.05);border:1px solid rgba(255,107,107,0.2);border-radius:8px;padding:18px 20px;margin-bottom:16px">
+          <div style="font-family:var(--mono);font-size:12px;color:var(--accent2);letter-spacing:0.1em;margin-bottom:10px">WHY RSC DOESN'T SOLVE THE WRAPPER PROBLEM</div>
+          <div class="timeline" style="gap:0">
+            <div class="tl-item">
+              <div class="tl-dot" style="background:var(--accent2)"></div>
+              <div class="tl-content"><h4>Build tool outputs static HTML</h4><p>Document content is not React-rendered — RSC has no access to it</p></div>
+            </div>
+            <div class="tl-item">
+              <div class="tl-dot" style="background:var(--accent2)"></div>
+              <div class="tl-content"><h4>dangerouslySetInnerHTML stays</h4><p>React boundary doesn't move, regardless of RSC</p></div>
+            </div>
+            <div class="tl-item" style="padding-bottom:0">
+              <div class="tl-dot" style="background:var(--accent2)"></div>
+              <div class="tl-content"><h4>Requires Next.js framework</h4><p>Full rewrite to adopt — too high a cost</p></div>
+            </div>
+          </div>
+        </div>
+        <div style="background:rgba(127,255,212,0.05);border:1px solid rgba(127,255,212,0.2);border-radius:8px;padding:18px 20px">
+          <div style="font-family:var(--mono);font-size:12px;color:var(--accent);letter-spacing:0.1em;margin-bottom:10px">WHY CUSTOM ELEMENTS WORK HERE</div>
+          <div class="timeline" style="gap:0">
+            <div class="tl-item">
+              <div class="tl-dot"></div>
+              <div class="tl-content"><h4>They're native HTML tags</h4><p>Browser parses them anywhere in the DOM — including build tool output</p></div>
+            </div>
+            <div class="tl-item" style="padding-bottom:0">
+              <div class="tl-dot"></div>
+              <div class="tl-content"><h4>No framework boundary</h4><p>Works inside static content, iframes, anything</p></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 07 Solution: Scrim -->
+  <div class="slide">
+    <div class="section-header"><span class="section-tag">04 · Web Components</span></div>
+    <h2>Web Components solve the wrapper problem<br><em style="font-size:0.6em">Case study: Scrimba embed</em></h2>
+    <div class="two-col-code">
+      <div>
+        <p>Scrimba embeds are interactive coding screencasts — watch a tutorial, then edit the code yourself in the same view. MDN needed to embed these on curriculum pages.</p>
+        <div class="spacer"></div>
+        <p>Previously this needed DOM API code <strong>completely outside React</strong>. With Lit, it's a single Custom Element in Markdown. The component manages two things:</p>
+        <div class="spacer"></div>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <div class="card">
+            <h3>① Lazy &lt;iframe&gt;</h3>
+            <p><code>_scrimLoaded</code> starts as <code>false</code>. The iframe is only mounted after the user clicks — no data sent to Scrimba until opt-in.</p>
+          </div>
+          <div class="card">
+            <h3>② Native &lt;dialog&gt;</h3>
+            <p><code>dialog.showModal()</code> gives fullscreen expand for free — focus trapping, backdrop, Escape key, all native. No custom overlay needed.</p>
+          </div>
+        </div>
+        <div class="insight" style="margin-top:14px">
+          <div class="insight-label">The shift</div>
+          <p>Self-contained component. Dropped anywhere in content. No second implementation, no DOM API spaghetti outside React.</p>
+        </div>
+      </div>
+      <pre><code><span class="cm">// In Markdown — just a custom element</span>
+<span class="tag">&lt;scrim-inline</span>
+  <span class="attr">url</span>=<span class="str">"https://v2.scrimba.com/..."</span>
+<span class="tag">&gt;&lt;/scrim-inline&gt;</span>
+
+
+<span class="kw">export class</span> <span class="fn">MDNScrimInline</span>
+  <span class="kw">extends</span> LitElement {
+
+  <span class="kw">static</span> properties = {
+    <span class="cm">// ① controls lazy iframe</span>
+    _scrimLoaded: { state: <span class="kw">true</span> },
+    _fullscreen:  { state: <span class="kw">true</span> },
+  }
+
+  <span class="fn">render</span>() {
+    <span class="kw">return</span> html<span class="str">`
+      <span class="cm">&lt;!-- ② native dialog element --&gt;</span>
+      &lt;dialog @close=${<span class="kw">this</span>.#dialogClosed}&gt;
+
+        <span class="cm">&lt;!-- ① only mount after click --&gt;</span>
+        ${<span class="kw">this</span>._scrimLoaded
+          ? html\`&lt;iframe src=${<span class="kw">this</span>._fullUrl}&gt;\`
+          : html\`&lt;button @click=${<span class="kw">this</span>.#open}&gt;
+                  Load scrim
+                &lt;/button&gt;\`
+        }
+      &lt;/dialog&gt;
+    `</span>
+  }
+
+  <span class="fn">#open</span>() {
+    <span class="kw">this</span>.renderRoot
+      .<span class="fn">querySelector</span>(<span class="str">"dialog"</span>)
+      .<span class="fn">showModal</span>()           <span class="cm">// ② native API</span>
+    <span class="kw">this</span>._scrimLoaded = <span class="kw">true</span>  <span class="cm">// ① mount iframe</span>
+  }
+}</code></pre>
+    </div>
+  </div>
+
+  <!-- 08 Solution: Interactive Example -->
+  <div class="slide">
+    <div class="section-header"><span class="section-tag">04 · Web Components</span></div>
+    <h2>Scaling up:<br>Interactive Examples</h2>
+    <div class="two-col">
+      <div>
+        <p>The "Try it" examples at the top of CSS/JS/HTML pages. Previously split across <strong>4 separate git repos</strong> — debugging required syncing changes across all of them.</p>
+        <div class="spacer"></div>
+        <p>They decomposed it into composable Web Components:</p>
+        <div class="spacer"></div>
+        <div class="grid-2" style="gap:10px">
+          <div class="card"><h3>&lt;play-editor&gt;</h3><p>CodeMirror-powered code editor</p></div>
+          <div class="card"><h3>&lt;play-console&gt;</h3><p>Formats and renders console output</p></div>
+          <div class="card"><h3>&lt;play-runner&gt;</h3><p>Renders the current state of each editor</p></div>
+          <div class="card"><h3>&lt;play-controller&gt;</h3><p>Passes events and state between the above</p></div>
+        </div>
+        <div class="insight" style="margin-top:14px">
+          <div class="insight-label">Migration tip</div>
+          <p>Lit has a <strong>React integration package</strong> — you can render Web Components inside an existing React app. They ported the Playground piece-by-piece, without a big-bang rewrite or dual implementations.</p>
+        </div>
+      </div>
+      <div>
+        <p style="margin-bottom:14px">Authors now just write Markdown:</p>
+        <pre><code><span class="cm">{{InteractiveExample("CSS Demo: background-repeat")}}</span>
+
+<span class="str">```css interactive-example-choice</span>
+background-repeat: space;
+<span class="str">```</span>
+
+<span class="str">```css interactive-example-choice</span>
+background-repeat: repeat;
+<span class="str">```</span>
+
+<span class="str">```html interactive-example</span>
+<span class="tag">&lt;section id="default-example"&gt;</span>
+  <span class="tag">&lt;div id="example-element"&gt;&lt;/div&gt;</span>
+<span class="tag">&lt;/section&gt;</span>
+<span class="str">```</span></code></pre>
+        <div class="insight" style="margin-top:16px">
+          <div class="insight-label">Result</div>
+          <p>4 repos → 1. Authors don't touch any frontend config. The component handles everything.</p>
+          <p style="margin-top:10px;font-size:14px">
+            <a href="https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/background-repeat" target="_blank" style="color:var(--accent);text-decoration:none;border-bottom:1px solid rgba(127,255,212,0.3)">See it live ↗</a>
+            &nbsp;&nbsp;
+            <a href="https://github.com/mdn/content/blob/616b1da6696a833451891ad8c767ff15474b08f7/files/en-us/web/css/background-repeat/index.md?plain=1#L11-L50" target="_blank" style="color:var(--muted);text-decoration:none;border-bottom:1px solid rgba(100,100,100,0.3)">View source Markdown ↗</a>
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 09 Server Components -->
+  <div class="slide">
+    <div class="section-header"><span class="section-tag">05 · Server Components</span></div>
+    <h2>Home-rolled Server Components</h2>
+    <div class="two-col-code">
+      <div>
+        <p>Web Components solved interactivity inside content. But what about the page shell — nav, layout, headers? These are <strong>purely static</strong>. They shouldn't ship any JS to the client at all.</p>
+        <div class="spacer"></div>
+        <p>The server-only idea from RSC is right. But RSC requires Next.js — a full framework migration. So they built their own equivalent using Lit's SSR tool. Runs once on the server. Never ships to the client.</p>
+        <div class="spacer"></div>
+        <ul class="bullets">
+          <li>Same <code>html``</code> template syntax — familiar to the team</li>
+          <li>Can compose Server Components with Web Components</li>
+          <li>Lit SSR outputs <strong>Declarative Shadow DOM</strong> — styles arrive with the HTML, before any JS loads</li>
+          <li>No framework lock-in</li>
+        </ul>
+      </div>
+      <pre><code><span class="kw">export class</span> <span class="fn">Navigation</span>
+  <span class="kw">extends</span> ServerComponent {
+
+  <span class="fn">render</span>(context) {
+    <span class="kw">return</span> html<span class="str">`
+      &lt;nav class="navigation"&gt;
+
+        <span class="cm">&lt;!-- another Server Component --&gt;</span>
+        ${Logo.<span class="fn">render</span>(context)}
+
+        <span class="cm">&lt;!-- Web Components --&gt;</span>
+        &lt;mdn-search-button&gt;
+        &lt;/mdn-search-button&gt;
+
+        &lt;mdn-search-modal
+          id="search"&gt;
+        &lt;/mdn-search-modal&gt;
+
+      &lt;/nav&gt;
+    `</span>
+  }
+}
+
+<span class="cm">// Output includes Declarative Shadow DOM:
+// styles baked into HTML at build time
+// visible before JS arrives on the page</span></code></pre>
+    </div>
+  </div>
+
+  <!-- 10 Progressive Enhancement -->
+  <div class="slide">
+    <div class="section-header"><span class="section-tag">05 · Server Components</span></div>
+    <h2>Progressive enhancement:<br><code style="font-size:0.65em">reflect: true</code> + CSS <code style="font-size:0.65em">:host</code></h2>
+    <div class="two-col-code">
+      <div>
+        <p>The nav menu dropdowns are Web Components. Their JS is lazy-loaded. But the menu has to be <strong>usable before JS arrives</strong>.</p>
+        <div class="spacer"></div>
+        <p>The trick: <code>reflect: true</code> syncs a JS property back to an HTML attribute. Once JS loads and the component renders, <code>loaded=""</code> appears on the element.</p>
+        <div class="spacer"></div>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <div class="card" style="border-color:rgba(255,107,107,0.2)">
+            <div class="tag-label bad">JS not loaded yet</div>
+            <p>No <code>loaded</code> attr on element. CSS hides the dropdown slot — but if focus moves inside, <code>:focus-within</code> shows it. <strong>Pure CSS dropdown.</strong></p>
+          </div>
+          <div class="card" style="border-color:rgba(127,255,212,0.2)">
+            <div class="tag-label good">JS loaded</div>
+            <p><code>loaded=""</code> appears. The <code>:not([loaded])</code> rule no longer matches — CSS steps aside and <strong>JS takes full control.</strong></p>
+          </div>
+        </div>
+        <div class="insight" style="margin-top:14px">
+          <div class="insight-label">Why this matters</div>
+          <p>Lazy-loading JS is safe to do aggressively — the nav is already functional before any JS arrives.</p>
+        </div>
+      </div>
+      <div>
+        <pre><code><span class="cm">// 1. reflect: true syncs property → attribute</span>
+<span class="kw">static</span> properties = {
+  loaded: { type: Boolean, <span class="val">reflect: true</span> }
+}
+
+<span class="cm">// 2. Set it once component first renders</span>
+<span class="fn">firstUpdated</span>() {
+  <span class="kw">this</span>.loaded = <span class="kw">true</span>
+}
+
+<span class="cm">// Result in DOM after JS loads:
+// &lt;mdn-dropdown loaded=""&gt;&lt;/mdn-dropdown&gt;</span>
+
+
+<span class="cm">// 3. CSS reads the attribute</span>
+:host(<span class="fn">:not</span>([loaded], :focus-within)) {
+  slot[name=<span class="str">"dropdown"</span>] {
+    display: none;
+  }
+}
+
+<span class="cm">/*
+  loaded missing + focus outside
+  → dropdown hidden
+
+  loaded missing + focus inside
+  → :focus-within matches → CSS shows it
+  → native dropdown, no JS needed ✓
+
+  loaded present
+  → :not() fails → rule inactive
+  → JS takes over completely ✓
+*/</span></code></pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- 11 Shipping only what's needed -->
+  <div class="slide">
+    <div class="section-header"><span class="section-tag">06 · Bundle & CSS</span></div>
+    <h2>Shipping only what's needed</h2>
+    <div class="two-col-code">
+      <div>
+        <p>Every component lives in a flat directory. Naming is the contract.</p>
+        <div class="spacer"></div>
+        <pre><code>components/search-modal/
+├── element.js   <span class="cm"># Web Component</span>
+├── element.css
+├── server.js    <span class="cm"># Server Component</span>
+├── server.css   <span class="cm"># loaded only if rendered</span>
+└── global.css   <span class="cm"># loaded on every page</span></code></pre>
+        <div class="spacer"></div>
+        <ul class="bullets">
+          <li><strong>JS:</strong> page scans DOM for <code>mdn-*</code> elements, auto-imports each in parallel — no manual wiring</li>
+          <li><strong>CSS:</strong> Server Component tracks which components rendered, <code>&lt;head&gt;</code> only gets those <code>&lt;link&gt;</code> tags</li>
+          <li>Not on the page = <em>never loaded</em></li>
+          <li>Each component has its own cache entry</li>
+        </ul>
+        <div class="spacer"></div>
+        <div class="ba-row">
+          <div class="ba-before">Webpack · 2 min startup</div>
+          <div class="ba-arrow">→</div>
+          <div class="ba-after">Rspack (Rust) · <em>2 sec</em></div>
+        </div>
+      </div>
+      <pre><code><span class="cm">// Auto-discovery on page load</span>
+<span class="kw">for</span> (<span class="kw">const</span> el <span class="kw">of</span>
+     document.<span class="fn">querySelectorAll</span>(<span class="str">"*"</span>)) {
+
+  <span class="kw">const</span> tag = el.tagName.<span class="fn">toLowerCase</span>()
+
+  <span class="kw">if</span> (tag.<span class="fn">startsWith</span>(<span class="str">"mdn-"</span>)) {
+    <span class="kw">const</span> name =
+      tag.<span class="fn">replace</span>(<span class="str">"mdn-"</span>, <span class="str">""</span>)
+
+    <span class="cm">// async, parallel, automatic</span>
+    <span class="fn">import</span>(
+      <span class="str">`../components/${name}/element.js`</span>
+    )
+  }
+}
+
+
+<span class="cm">// CSS: only what was rendered</span>
+<span class="kw">const</span> styles = componentsUsed
+  .<span class="fn">flatMap</span>((c) =>
+    assets.<span class="fn">filter</span>((name) =>
+      name === <span class="str">`${c.toLowerCase()}.css`</span>
+    )
+  )
+  .<span class="fn">map</span>((path) =>
+    html<span class="str">`&lt;link rel="stylesheet"
+           href=${path} /&gt;`</span>
+  )</code></pre>
+    </div>
+  </div>
+
+  <!-- 12 Takeaways -->
+  <div class="slide">
+    <div class="section-header"><span class="section-tag">07 · Takeaways</span></div>
+    <h2>What this means for us</h2>
+    <div class="q-card">
+      <div class="q-label">BUILD TOOL</div>
+      <p>How long does our dev server take to start? Is HMR reliable?<br>If it's over 30s cold, switching to Vite or Rspack is almost always worth it.</p>
+    </div>
+    <div class="q-card">
+      <div class="q-label">CSS</div>
+      <p>Can we change one component's CSS without breaking another?<br>CSS Modules coverage — where are the gaps?</p>
+    </div>
+    <div class="q-card">
+      <div class="q-label">BUNDLE</div>
+      <p>How far have we taken route-level code splitting?<br>Any components loading on every page that most pages don't need?</p>
+    </div>
+    <div class="q-card">
+      <div class="q-label">WEB COMPONENTS</div>
+      <p>Do we have multiple internal systems on different frameworks sharing UI?<br>That's the one case where Web Components pay off immediately.</p>
+    </div>
+  </div>
+
+  <!-- 13 Final -->
+  <div class="slide" id="slide-final">
+    <div class="label">Thanks</div>
+    <h2>Q & A</h2>
+    <p style="text-align:center;color:var(--muted);font-family:var(--mono);font-size:14px;margin-top:10px">
+      <a href="https://developer.mozilla.org/en-US/blog/mdn-front-end-deep-dive/" target="_blank" style="color:var(--muted);text-decoration:none;border-bottom:1px solid #333">developer.mozilla.org/en-US/blog/mdn-front-end-deep-dive/</a>
+    </p>
+    <div style="margin-top:48px;font-family:var(--mono);font-size:13px;color:#2a2a2a;letter-spacing:0.1em">
+      ← → · Space to navigate
+    </div>
+  </div>
+
+</div>
+
+<div class="slide-num" id="slide-num">1 / 14</div>
+<div class="nav-hint">← → / Space</div>
+
+<script>
+  const cursor = document.getElementById('cursor')
+  document.addEventListener('mousemove', e => {
+    cursor.style.left = e.clientX - 4 + 'px'
+    cursor.style.top  = e.clientY - 4 + 'px'
+  })
+
+  const slides = document.querySelectorAll('.slide')
+  const total  = slides.length
+  let current  = 0
+
+  function go(n) {
+    slides[current].classList.remove('active')
+    current = (n + total) % total
+    slides[current].classList.add('active')
+    document.getElementById('slide-num').textContent = `${current + 1} / ${total}`
+    document.getElementById('progress').style.width  = `${((current + 1) / total) * 100}%`
+  }
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); go(current + 1) }
+    if (e.key === 'ArrowLeft')                   { e.preventDefault(); go(current - 1) }
+  })
+
+  let tx = 0
+  document.addEventListener('touchstart', e => tx = e.touches[0].clientX)
+  document.addEventListener('touchend',   e => {
+    const dx = e.changedTouches[0].clientX - tx
+    if (dx < -40) go(current + 1)
+    if (dx >  40) go(current - 1)
+  })
+
+  document.addEventListener('click', e => {
+    if (e.clientX > window.innerWidth / 2) go(current + 1)
+    else go(current - 1)
+  })
+
+  go(0)
+</script>
+</body>
+</html>
